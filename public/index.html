@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SP-9 studio — describe a character, get a sprite set and a game</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #101820; color: #e8eef2; font-family: system-ui, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 28px; margin: 8px 0 4px; }
+  p.lede { color: #a9b8c4; margin: 0 0 18px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 14px; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #a9b8c4; }
+  input, select { background: #1a242e; color: #e8eef2; border: 1px solid #2c3a46; border-radius: 8px; padding: 9px 11px; font-size: 15px; }
+  input#request { min-width: min(420px, 90vw); }
+  button { background: #2e7d4f; color: #fff; border: 0; border-radius: 8px; padding: 10px 16px; font-size: 15px; cursor: pointer; }
+  button.secondary { background: #26313b; }
+  .stage { display: flex; flex-wrap: wrap; gap: 18px; align-items: start; }
+  canvas { image-rendering: pixelated; background:
+      repeating-conic-gradient(#1a242e 0% 25%, #141d26 0% 50%) 0 0 / 32px 32px;
+      border: 1px solid #2c3a46; border-radius: 10px; }
+  .card { background: #16202a; border: 1px solid #26313b; border-radius: 10px; padding: 14px 16px; }
+  .card h2 { margin: 0 0 8px; font-size: 18px; }
+  .stats { display: grid; grid-template-columns: repeat(4, auto); gap: 8px 18px; font-size: 14px; }
+  .stats b { display: block; font-size: 20px; }
+  .anims button { margin: 0 6px 6px 0; padding: 7px 12px; font-size: 14px; background: #26313b; }
+  .anims button.active { background: #2e7d4f; }
+  #map { max-width: 100%; height: auto; background: none; }
+  .downloads button { margin: 0 6px 6px 0; }
+  small { color: #7e8f9d; }
+</style>
+</head>
+<body>
+<main>
+  <h1>SP-9 studio</h1>
+  <p class="lede">Describe a character in plain words. SP-9 draws it, animates it,
+     builds a map around it, and hands you a playable game — all by code, offline.</p>
+
+  <div class="row">
+    <label>Request
+      <input id="request" value="a fox mage with a staff in violet and a cape">
+    </label>
+    <label>Seed
+      <input id="seed" placeholder="optional">
+    </label>
+    <button id="forge">Forge</button>
+    <button id="surprise" class="secondary">Surprise me</button>
+  </div>
+
+  <div class="stage">
+    <div>
+      <canvas id="sprite" width="288" height="288"></canvas>
+      <div class="anims" id="anims" style="margin-top:10px"></div>
+    </div>
+    <div class="card" style="flex:1; min-width:260px">
+      <h2 id="who">—</h2>
+      <div class="stats" id="stats"></div>
+      <p id="parts" style="color:#a9b8c4; font-size:14px"></p>
+      <p id="qa" style="font-size:14px"></p>
+      <div class="downloads">
+        <button class="secondary" id="dl-sheet">Sprite sheet (SVG)</button>
+        <button class="secondary" id="dl-atlas">Atlas (JSON)</button>
+        <button class="secondary" id="dl-game">Playable game (HTML)</button>
+      </div>
+    </div>
+  </div>
+
+  <h2 style="margin-top:26px">Map</h2>
+  <canvas id="map" width="768" height="512"></canvas>
+  <p><small>White dot: spawn. Gold marker: goal. The carved path guarantees a route exists.</small></p>
+</main>
+
+<script src="/core.js"></script>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+let spec = null, map = null, animation = 'idle', frameIndex = 0, timer = null;
+
+function download(name, content, type) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const a = document.createElement('a');
+  a.href = url; a.download = name; a.click();
+  URL.revokeObjectURL(url);
+}
+
+function drawFrame() {
+  const frames = SP9.animationFrames(spec, animation);
+  const frame = frames[frameIndex % frames.length];
+  const ctx = $('sprite').getContext('2d');
+  ctx.clearRect(0, 0, 288, 288);
+  frame.forEach((row, y) => {
+    [...row].forEach((ch, x) => {
+      if (ch === '.' || !spec.colors[ch]) return;
+      ctx.fillStyle = spec.colors[ch];
+      ctx.fillRect(x * 12, y * 12, 12, 12);
+    });
+  });
+  frameIndex++;
+}
+
+function play() {
+  clearInterval(timer);
+  frameIndex = 0;
+  drawFrame();
+  timer = setInterval(drawFrame, 1000 / SP9.ANIMATIONS[animation].fps);
+}
+
+function drawMap() {
+  const canvas = $('map');
+  const t = Math.floor(canvas.width / map.width);
+  canvas.height = t * map.height;
+  const ctx = canvas.getContext('2d');
+  map.rows.forEach((row, y) => {
+    [...row].forEach((ch, x) => {
+      ctx.fillStyle = (SP9.TILES[ch] || SP9.TILES['.']).color;
+      ctx.fillRect(x * t, y * t, t, t);
+      if (ch === 'T') { ctx.fillStyle = '#1f4d26'; ctx.beginPath(); ctx.arc(x * t + t / 2, y * t + t / 2, t * 0.36, 0, 7); ctx.fill(); }
+      if (ch === '*') { ctx.fillStyle = '#f7d154'; ctx.beginPath(); ctx.arc(x * t + t / 2, y * t + t / 2, t * 0.12, 0, 7); ctx.fill(); }
+    });
+  });
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(map.spawn.x * t + t / 2, map.spawn.y * t + t / 2, t * 0.22, 0, 7); ctx.fill();
+  ctx.fillStyle = '#f4b942';
+  ctx.beginPath(); ctx.arc(map.goal.x * t + t / 2, map.goal.y * t + t / 2, t * 0.3, 0, 7); ctx.fill();
+}
+
+function forge() {
+  spec = SP9.forge({ request: $('request').value, seed: $('seed').value || undefined });
+  map = SP9.generateMap({ seed: spec.seed });
+  $('who').textContent = spec.name + ' the ' + spec.kindLabel;
+  $('stats').innerHTML = ['hp', 'attack', 'defence', 'speed']
+    .map((k) => '<span><b>' + spec.stats[k] + '</b>' + k + '</span>').join('');
+  const p = spec.parts;
+  $('parts').textContent = spec.palette + ' palette · ' + p.weapon + ' · ' + p.headgear +
+    (p.offhand !== 'none' ? ' · ' + p.offhand : '') + (p.cape ? ' · cape' : '') +
+    ' · seed "' + spec.seed + '"';
+  const qa = SP9.validate(spec);
+  $('qa').textContent = 'QA ' + qa.score + '/100 across ' + qa.framesChecked + ' frames' +
+    (qa.warnings.length ? ' — ' + qa.warnings.join('; ') : '');
+  play();
+  drawMap();
+}
+
+Object.keys(SP9.ANIMATIONS).forEach((name) => {
+  const button = document.createElement('button');
+  button.textContent = name;
+  if (name === animation) button.classList.add('active');
+  button.onclick = () => {
+    animation = name;
+    document.querySelectorAll('#anims button').forEach((b) => b.classList.toggle('active', b === button));
+    play();
+  };
+  $('anims').appendChild(button);
+});
+
+$('forge').onclick = forge;
+$('request').addEventListener('keydown', (e) => { if (e.key === 'Enter') forge(); });
+$('surprise').onclick = () => {
+  $('seed').value = Math.random().toString(36).slice(2, 9);
+  $('request').value = '';
+  forge();
+};
+$('dl-sheet').onclick = () => download('sheet.svg', SP9.sheetSvg(spec), 'image/svg+xml');
+$('dl-atlas').onclick = () => download('atlas.json', JSON.stringify(SP9.atlas(spec), null, 2), 'application/json');
+$('dl-game').onclick = () => download('game.html', SP9.gameHtml(spec, map), 'text/html');
+
+forge();
+</script>
+</body>
+</html>
