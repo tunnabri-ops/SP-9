@@ -1,0 +1,43 @@
+{
+  "seed": "req:a fox mage with a staff in violet and a cape",
+  "request": "a fox mage with a staff in violet and a cape",
+  "name": "Seltho the Bold",
+  "kind": "fox",
+  "kindLabel": "Fox",
+  "palette": "violet",
+  "colors": {
+    "K": "#211433",
+    "S": "#e8823c",
+    "H": "#c45f22",
+    "A": "#7a4fb5",
+    "B": "#57347f",
+    "C": "#f2c14e",
+    "W": "#fdf3e3",
+    "M": "#bdb2cc",
+    "D": "#33204a",
+    "E": "#1c1029",
+    "P": "#ea9a8a",
+    "G": "#c792ff"
+  },
+  "parts": {
+    "weapon": "staff",
+    "headgear": "wizard",
+    "offhand": "none",
+    "ears": "fox",
+    "tail": true,
+    "cape": true,
+    "hairStyle": 1,
+    "emblem": "none"
+  },
+  "stats": {
+    "hp": 94,
+    "attack": 16,
+    "defence": 10,
+    "speed": 15
+  },
+  "size": 24,
+  "anchor": {
+    "x": 12,
+    "y": 23
+  }
+}
